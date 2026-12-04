@@ -3,17 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>หาเวลาประชุมร่วมกัน</title>
+<title>MatchSlot · หาเวลาประชุมร่วมกัน</title>
+<link rel="icon" href="assets/matchslot-logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#e9ebee;--card:#eef0f3;--ink:#23262c;--muted:#7a808b;--dark:#3d4149;--bad:#c9484e;--sh1:6px 6px 14px #c8ccd2;--sh2:-6px -6px 14px #ffffff;--in:inset 3px 3px 6px #d6d9de,inset -3px -3px 6px #ffffff}
+:root{--bg:#e6e6e1;--card:#f1f1ed;--ink:#23262c;--muted:#7a808b;--dark:#3d4149;--bad:#c9484e;--acc:#dcef3f;--acc2:#e8f56e;--accsoft:#eef5b8;--accink:#1f2125;--sh1:6px 6px 14px #c8ccd2;--sh2:-6px -6px 14px #ffffff;--in:inset 3px 3px 6px #d6d9de,inset -3px -3px 6px #ffffff}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Sarabun",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
 .app{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
-aside{background:linear-gradient(180deg,#1e2025 0%,#5b5f66 100%);color:#fff;padding:24px 16px;position:sticky;top:0;height:100vh}
-aside .brand{font-weight:700;font-size:18px;margin-bottom:26px}
-aside nav a{display:block;color:#e7e9ee;text-decoration:none;padding:10px 12px;border-radius:10px;margin-bottom:6px}
-aside nav a.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+aside{background:linear-gradient(180deg,#1e2025 0%,#5b5f66 100%);color:#fff;padding:22px 16px;position:sticky;top:0;height:100vh;box-shadow:inset -1px 0 0 rgba(255,255,255,.06)}
+aside .brand{display:block;text-decoration:none;color:#fff;margin:0 4px 28px;padding:12px;border-radius:22px;background:rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+aside .brand img{display:block;width:100%;height:auto}
+aside .brand .tagline{display:block;margin-top:6px;text-align:center;font-size:13px;color:#e4dcf5;letter-spacing:.2px}
+aside nav a{display:block;color:#e7e9ee;text-decoration:none;padding:11px 16px;border-radius:999px;margin-bottom:8px;position:relative;transition:background .15s}
+aside nav a:hover{background:rgba(255,255,255,.08)}
+aside nav a.on{background:#f1f1ed;color:var(--accink);font-weight:600;box-shadow:0 4px 10px rgba(0,0,0,.18)}
+aside nav a.on::before{content:"";position:absolute;right:14px;top:50%;transform:translateY(-50%);width:9px;height:9px;border-radius:50%;background:var(--acc)}
+main h1{position:relative;padding-left:16px}
+main h1::before{content:"";position:absolute;left:0;top:7px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
 main{padding:26px;max-width:1080px;width:100%}
 h1{font-size:24px;margin:0 0 4px}
 h2{font-size:18px;margin:0 0 10px}
@@ -33,24 +40,27 @@ button:disabled{opacity:.45;cursor:default}
 @media(max-width:720px){
   .app{grid-template-columns:1fr}
   aside{position:static;height:auto;padding:12px 14px}
-  aside .brand{margin-bottom:8px}
+  aside .brand{margin:0 0 8px;padding:8px}
+  aside .brand img{width:150px;margin:0 auto}
+  aside .brand .tagline{font-size:12px;margin-top:2px}
   aside nav{display:flex;gap:6px;overflow-x:auto}
   aside nav a{white-space:nowrap;margin:0}
   main{padding:16px}
   .grid2{grid-template-columns:1fr}
 }
 .chip{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--card);box-shadow:var(--sh1),var(--sh2);margin:4px 6px 4px 0;font-size:14px;cursor:pointer}
-.chip.sel{background:var(--dark);color:#fff}
+.chip.sel{background:var(--acc);color:var(--accink);font-weight:600}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:1px}
 .tag{display:inline-block;font-size:12px;padding:3px 10px;border-radius:999px;background:#dfe3e8;color:var(--ink);margin-left:4px}
-.tag.req{background:var(--dark);color:#fff}
-.tag.head{background:#e7dcb4;color:#5a4a12}
-.tag.me{background:#cfe7da;color:#1f5f43}
+.tag.req{background:var(--acc);color:var(--accink);font-weight:600}
+.tag.head{background:#dcdcd6;color:var(--ink)}
+.tag.me{background:var(--accsoft);color:var(--accink)}
 .banner{border-radius:14px;padding:12px 14px;margin-bottom:14px;background:#f5ecd2;color:#5c4a14;font-size:14px}
 .banner.ok{background:#d7eee3;color:#1f5f43}
-.banner.info{background:#dce4ee;color:#2c4766}
+.banner.info{background:#dcdcd6;color:var(--ink)}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
 .slot{padding:10px 8px;border-radius:12px;text-align:center;font-size:14px;background:var(--card);box-shadow:var(--in);color:var(--muted);user-select:none;-webkit-user-select:none}
-.slot.on{background:var(--dark);color:#fff;box-shadow:none;font-weight:600}
+.slot.on{background:var(--acc);color:var(--accink);box-shadow:none;font-weight:600}
 [data-mine] .slot{cursor:pointer;touch-action:none}
 [data-ro] .slot.on{background:#9aa0a9;color:#fff;box-shadow:none}
 .person{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d9dce1}
@@ -68,7 +78,10 @@ button:disabled{opacity:.45;cursor:default}
 <body>
 <div class="app">
   <aside>
-    <div class="brand">📅 หาเวลาประชุม</div>
+    <a class="brand" href="#/new" aria-label="MatchSlot หน้าแรก">
+      <img src="assets/matchslot-logo.png" alt="MatchSlot">
+      <span class="tagline">หาเวลาประชุมร่วมกัน</span>
+    </a>
     <nav id="nav"></nav>
   </aside>
   <main><div id="topbar"></div><div id="app"></div></main>
