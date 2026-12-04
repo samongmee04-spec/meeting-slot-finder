@@ -67,7 +67,16 @@ table.mx td.cnt{background:none;color:var(--muted);white-space:nowrap}
      const FIREBASE_CONFIG = { apiKey:"...", authDomain:"...", databaseURL:"https://xxx-default-rtdb.firebaseio.com", projectId:"..." };
    - ถ้าเป็น null จะใช้โหมดทดลอง: ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น
 ========================================================= */
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB7gg866IvOf6orTPoy2bwO8daIAGAx_s8",
+  authDomain: "meeting-slot-finder-c57ae.firebaseapp.com",
+  databaseURL: "https://meeting-slot-finder-c57ae-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "meeting-slot-finder-c57ae",
+  storageBucket: "meeting-slot-finder-c57ae.firebasestorage.app",
+  messagingSenderId: "225156420346",
+  appId: "1:225156420346:web:9a6c8da1bff56f768f2f43",
+  measurementId: "G-J1BRR9J2XM"
+};
 
 const MAX_PEOPLE = 20;
 const app = document.getElementById('app');
