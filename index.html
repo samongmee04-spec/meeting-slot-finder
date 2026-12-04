@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>หาเวลาประชุมร่วมกัน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--ink:#1d2433;--muted:#6b7385;--accent:#3b6ef5;--ok:#22a06b;--bad:#e5484d;--line:#e3e7ef;--warn:#b35a00}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Sarabun",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
+header{background:var(--accent);color:#fff;padding:14px 18px}
+header h1{margin:0;font-size:20px}
+header a{color:#fff;text-decoration:none}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+h2{margin:0 0 6px;font-size:20px}
+h3{margin:0 0 8px;font-size:17px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+button{font:inherit;border:0;border-radius:8px;padding:10px 16px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:#eef2ff;color:var(--accent)}
+button.danger{background:#fdecec;color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.between{justify-content:space-between}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.grid2{grid-template-columns:1fr}}
+.hint{font-size:14px;color:var(--muted)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eef2ff;color:var(--accent);white-space:nowrap}
+.tag.req{background:#fff1e0;color:var(--warn)}
+.banner{background:#fff8e1;border:1px solid #f5d57a;padding:10px 12px;border-radius:8px;font-size:14px;margin-bottom:12px}
+.ok-banner{background:#e8f7ef;border-color:#9fdcbc}
+.slots{display:grid;gap:4px;touch-action:none;user-select:none;-webkit-user-select:none;margin-top:10px;max-height:70vh;overflow-y:auto}
+.slot{padding:8px 12px;border-radius:8px;background:#f0f2f7;color:var(--muted);cursor:pointer;font-size:15px}
+.slot.on{background:var(--ok);color:#fff;font-weight:600}
+.scroll{overflow-x:auto}
+table.mx{border-collapse:separate;border-spacing:3px;font-size:13px}
+table.mx th{font-weight:600;color:var(--muted);text-align:center;min-width:72px;max-width:110px;vertical-align:bottom;padding:4px}
+table.mx th small{font-weight:400}
+table.mx td{text-align:center;padding:6px 4px;border-radius:6px;background:#f0f2f7;min-width:72px}
+table.mx td.t{background:none;font-weight:600;white-space:nowrap;text-align:left;padding-right:10px}
+table.mx td.yes{background:#d6f2e4;color:#127a4d;font-weight:700}
+table.mx td.no{background:#fbe9ea;color:#b03a3e}
+table.mx tr.fit td.t{color:var(--ok)}
+table.mx td.cnt{background:none;color:var(--muted);white-space:nowrap}
+.chip{background:#eef2ff;color:var(--accent);padding:8px 12px;margin:4px 4px 0 0}
+.chip.sel{background:var(--accent);color:#fff}
+.person{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:14px}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header><h1><a href="#/">📅 หาเวลาประชุมร่วมกัน</a></h1></header>
+<main id="app"></main>
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script>
+/* =========================================================
+   ตั้งค่า (ไม่บังคับ)
+   - ถ้าต้องการให้หลายเครื่องเห็นข้อมูลพร้อมกันแบบ real-time ให้สร้างโปรเจกต์ Firebase (แผนฟรี)
+     เปิด Realtime Database แล้ววาง config ที่นี่ เช่น
+     const FIREBASE_CONFIG = { apiKey:"...", authDomain:"...", databaseURL:"https://xxx-default-rtdb.firebaseio.com", projectId:"..." };
+   - ถ้าเป็น null จะใช้โหมดทดลอง: ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น
+========================================================= */
+const FIREBASE_CONFIG = null;
+
+const MAX_PEOPLE = 20;
+const app = document.getElementById('app');
+
+/* ---------- ที่เก็บข้อมูล (Firebase หรือ localStorage) ---------- */
+let backend = null;
+function setupBackend() {
+  if (FIREBASE_CONFIG && window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const db = firebase.database();
+    backend = {
+      mode: 'cloud',
+      async create(id, data) { await db.ref('meetings/' + id).set(data); },
+      async setAt(id, path, value) { await db.ref(`meetings/${id}/${path}`).set(value); },
+      subscribe(id, cb) {
+        const ref = db.ref('meetings/' + id);
+        const h = s => cb(s.val());
+        ref.on('value', h);
+        return () => ref.off('value', h);
+      }
+    };
+  } else {
+    const KEY = id => 'msf:' + id;
+    const read = id => { try { return JSON.parse(localStorage.getItem(KEY(id))); } catch { return null; } };
+    const write = (id, v) => localStorage.setItem(KEY(id), JSON.stringify(v));
+    backend = {
+      mode: 'local',
+      async create(id, data) { write(id, data); },
+      async setAt(id, path, value) {
+        const m = read(id); if (!m) return;
+        const keys = path.split('/');
+        let o = m;
+        keys.slice(0, -1).forEach(k => { o[k] = o[k] || {}; o = o[k]; });
+        const last = keys[keys.length - 1];
+        if (value === null) delete o[last]; else o[last] = value;
+        write(id, m);
+      },
+      subscribe(id, cb) {
+        let last = null;
+        const tick = () => {
+          const raw = localStorage.getItem(KEY(id));
+          if (raw !== last) { last = raw; cb(raw ? JSON.parse(raw) : null); }
+        };
+        tick();
+        const t = setInterval(tick, 1000);
+        return () => clearInterval(t);
+      }
+    };
+  }
+}
+
+/* ---------- ตัวช่วยเวลาและข้อมูล ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const toHM = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const randId = (len = 8) => Array.from(crypto.getRandomValues(new Uint8Array(len)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+const bkkDate = (date, hm) => new Date(`${date}T${hm}:00+07:00`);
+const icsUtc = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+function normalize(raw) {
+  if (!raw) return null;
+  const people = {};
+  Object.entries(raw.people || {}).forEach(([pid, p]) => {
+    people[pid] = { name: p.name || '', dept: p.dept || '', required: !!p.required, slots: p.slots || {} };
+  });
+  return { ...raw, people, confirmed: raw.confirmed || null };
+}
+
+function slotList(m) {
+  const out = [];
+  for (let t = toMin(m.start); t + m.slot <= toMin(m.end); t += m.slot) out.push(toHM(t));
+  return out;
+}
+
+/* วิเคราะห์: หาช่วงที่ทุกคนที่ "ต้องมา" ว่างครบทั้งระยะเวลาประชุม */
+function analyze(m) {
+  const slots = slotList(m);
+  const people = Object.entries(m.people);
+  const need = Math.max(1, Math.round(m.duration / m.slot));
+  const req = people.filter(([, p]) => p.required);
+  const reqSet = req.length ? req : people;
+  const fits = [];
+  if (!people.length) return { slots, people, need, fits, fitStarts: new Set(), fitCovered: new Set() };
+  const freeFor = (p, i) => { for (let k = 0; k < need; k++) if (!p.slots[slots[i + k]]) return false; return true; };
+  slots.forEach((t, i) => {
+    if (i + need > slots.length) return;
+    if (!reqSet.every(([, p]) => freeFor(p, i))) return;
+    const score = people.filter(([, p]) => freeFor(p, i)).length;
+    fits.push({ t, end: toHM(toMin(t) + m.duration), score, total: people.length, i });
+  });
+  fits.sort((a, b) => b.score - a.score || a.t.localeCompare(b.t));
+  const fitStarts = new Set(fits.map(f => f.t));
+  const fitCovered = new Set();
+  fits.forEach(f => { for (let k = 0; k < need; k++) fitCovered.add(slots[f.i + k]); });
+  return { slots, people, need, fits, fitStarts, fitCovered };
+}
+
+function icsText(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+
+function downloadIcs(m) {
+  const start = bkkDate(m.date, m.confirmed), end = new Date(start.getTime() + m.duration * 60000);
+  const names = Object.values(m.people).map(p => p.name + (p.required ? ' (ต้องมา)' : '')).join(', ');
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//meeting-slot-finder//TH', 'BEGIN:VEVENT',
+    `UID:${currentId}-${m.confirmed}@meeting-slot-finder`, `DTSTAMP:${icsUtc(new Date())}`,
+    `DTSTART:${icsUtc(start)}`, `DTEND:${icsUtc(end)}`,
+    `SUMMARY:${icsText(m.title)}`, `DESCRIPTION:${icsText('ผู้เข้าร่วม: ' + names)}`,
+    'END:VEVENT', 'END:VCALENDAR'
+  ];
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'meeting.ics';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function gcalUrl(m) {
+  const s = bkkDate(m.date, m.confirmed);
+  const e = new Date(s.getTime() + m.duration * 60000);
+  const names = Object.values(m.people).map(p => p.name).join(', ');
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    + '&text=' + encodeURIComponent(m.title)
+    + '&dates=' + icsUtc(s) + '/' + icsUtc(e)
+    + '&details=' + encodeURIComponent('ผู้เข้าร่วม: ' + names)
+    + '&ctz=Asia/Bangkok';
+}
+
+function outlookUrl(m) {
+  const s = bkkDate(m.date, m.confirmed);
+  const e = new Date(s.getTime() + m.duration * 60000);
+  const names = Object.values(m.people).map(p => p.name).join(', ');
+  return 'https://outlook.live.com/calendar/0/deeplink/compose?subject=' + encodeURIComponent(m.title)
+    + '&startdt=' + encodeURIComponent(s.toISOString()) + '&enddt=' + encodeURIComponent(e.toISOString())
+    + '&body=' + encodeURIComponent('ผู้เข้าร่วม: ' + names);
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+const localBanner = () => backend.mode === 'local'
+  ? `<div class="banner">โหมดทดลอง: ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ถ้าต้องการให้หลายเครื่องใช้ร่วมกันแบบ real-time ดูวิธีตั้งค่า Firebase ในไฟล์ README</div>`
+  : '';
+
+/* ---------- ตัวแปรสถานะ ---------- */
+let currentId = null;
+let current = null;
+let unsub = null;
+let drag = null;
+let pending = false;
+let draft = null;
+
+/* ---------- หน้าสร้างนัด ---------- */
+function renderCreate() {
+  app.innerHTML = `
+  ${localBanner()}
+  <div class="card">
+    <h2>สร้างนัดประชุมใหม่</h2>
+    <p class="hint">สร้างแล้วจะได้ลิงก์ ส่งให้ทุกแผนกได้เลย ผู้เข้าร่วมกรอกเวลาว่างของตัวเองได้โดยไม่ต้องล็อกอิน (สูงสุด ${MAX_PEOPLE} คน)</p>
+    <form id="createForm">
+      <label>หัวข้อการประชุม</label>
+      <input name="title" required placeholder="เช่น ประชุมงบประมาณไตรมาส 1">
+      <label>วันที่ประชุม</label>
+      <input type="date" name="date" required>
+      <div class="grid2">
+        <div><label>เวลาเริ่มช่วงที่ให้เลือก</label><input type="time" name="start" value="09:00" required></div>
+        <div><label>เวลาสิ้นสุดช่วงที่ให้เลือก</label><input type="time" name="end" value="17:00" required></div>
+        <div><label>ความละเอียดของช่องเวลา</label>
+          <select name="slot"><option value="15">15 นาที</option><option value="30" selected>30 นาที</option><option value="60">60 นาที</option></select></div>
+        <div><label>ระยะเวลาประชุม</label>
+          <select name="duration"><option value="30">30 นาที</option><option value="60" selected>1 ชั่วโมง</option><option value="90">1 ชั่วโมง 30 นาที</option><option value="120">2 ชั่วโมง</option></select></div>
+      </div>
+      <div class="row"><button type="submit">สร้างนัดและรับลิงก์</button></div>
+    </form>
+  </div>`;
+}
+
+/* ---------- หน้านัดประชุม ---------- */
+function renderMeeting() {
+  if (!current) {
+    app.innerHTML = `${localBanner()}<div class="card"><h2>ไม่พบนัดประชุมนี้</h2><p class="hint">ลิงก์อาจไม่ถูกต้อง หรือข้อมูลถูกลบไปแล้ว</p><a href="#/">สร้างนัดใหม่</a></div>`;
+    return;
+  }
+  const m = current;
+  const keep = {
+    name: document.getElementById('pname')?.value,
+    dept: document.getElementById('pdept')?.value,
+    req: document.querySelector('input[name=preq]:checked')?.value,
+    pick: document.getElementById('pickSel')?.value
+  };
+  const pid = localStorage.getItem('msf:mine:' + currentId);
+  const mine = pid && m.people[pid] ? m.people[pid] : null;
+  const A = analyze(m);
+  const dateTxt = new Date(m.date + 'T00:00').toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const full = Object.keys(m.people).length >= MAX_PEOPLE;
+
+  if (!mine) draft = null;
+  else if (!drag) draft = { ...mine.slots };
+
+  const joinCard = !mine ? `
+    <div class="card">
+      <h3>1. เพิ่มรายชื่อของคุณ</h3>
+      ${full ? `<div class="banner">ครบ ${MAX_PEOPLE} คนแล้ว เพิ่มรายชื่อเพิ่มไม่ได้</div>` : ''}
+      <div class="grid2">
+        <div><label>ชื่อ-นามสกุล</label><input id="pname" placeholder="ชื่อ-นามสกุล" maxlength="60"></div>
+        <div><label>แผนก</label><input id="pdept" placeholder="เช่น บัญชี, ฝ่ายขาย" maxlength="60"></div>
+      </div>
+      <label>ประเภทการเข้าร่วม</label>
+      <div class="row">
+        <label><input type="radio" name="preq" value="1" checked style="width:auto"> ต้องมา</label>
+        <label><input type="radio" name="preq" value="0" style="width:auto"> มาได้ถ้าว่าง</label>
+      </div>
+      <div class="row"><button data-act="join" ${full ? 'disabled' : ''}>เพิ่มรายชื่อ</button></div>
+    </div>` : '';
+
+  const slotRows = A.slots.map(t => {
+    const on = draft && draft[t] ? ' on' : '';
+    return `<div class="slot${on}" data-t="${t}">${t} – ${toHM(toMin(t) + m.slot)} น.</div>`;
+  }).join('');
+
+  const mineCard = mine ? `
+    <div class="card">
+      <div class="row between" style="margin-top:0">
+        <h3>2. เลือกเวลาที่คุณว่าง (${esc(mine.name)})</h3>
+        <span class="tag ${mine.required ? 'req' : ''}">${mine.required ? 'ต้องมา' : 'มาได้ถ้าว่าง'}</span>
+      </div>
+      <p class="hint">กดหรือลากนิ้ว/เมาส์เพื่อเลือกช่วงที่ว่าง กดซ้ำเพื่อยกเลิก ระบบบันทึกให้อัตโนมัติ</p>
+      <div class="row">
+        <button class="ghost" data-act="toggleReq">เปลี่ยนเป็น "${mine.required ? 'มาได้ถ้าว่าง' : 'ต้องมา'}"</button>
+        <button class="danger" data-act="leave">ลบรายชื่อของฉัน</button>
+      </div>
+      <div class="slots" id="slots" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${slotRows}</div>
+    </div>` : '';
+
+  const headCount = `${Object.keys(m.people).length}/${MAX_PEOPLE} คน`;
+
+  const people = A.people;
+  const matrix = people.length ? `
+    <div class="scroll"><table class="mx">
+      <thead><tr><th style="text-align:left">เวลา</th>
+        ${people.map(([, p]) => `<th>${esc(p.name)}${p.required ? ' ★' : ''}<br><small>${esc(p.dept)}</small></th>`).join('')}
+        <th>ว่าง</th></tr></thead>
+      <tbody>
+      ${A.slots.map(t => {
+        const cnt = people.filter(([, p]) => p.slots[t]).length;
+        return `<tr class="${A.fitStarts.has(t) ? 'fit' : ''}"><td class="t">${t}</td>
+          ${people.map(([, p]) => `<td class="${p.slots[t] ? 'yes' : 'no'}">${p.slots[t] ? '✓' : '✗'}</td>`).join('')}
+          <td class="cnt">${cnt}/${people.length}</td></tr>`;
+      }).join('')}
+      </tbody></table></div>
+    <p class="hint">★ = ต้องมา · แถวสีเขียวคือเวลาเริ่มที่ทุกคนที่ต้องมาว่างครบทั้งระยะประชุม</p>`
+    : `<p class="hint">ยังไม่มีผู้เข้าร่วม</p>`;
+
+  const topFits = A.fits.slice(0, 6);
+  const bestCard = `
+    <div class="card">
+      <h3>เวลาที่เหมาะที่สุด</h3>
+      ${topFits.length ? `
+        <div>${topFits.map((f, idx) => `<button class="chip ${idx === 0 ? 'sel' : ''}" data-act="pick" data-t="${f.t}">${f.t}–${f.end} · ว่าง ${f.score}/${f.total}</button>`).join('')}</div>
+        <p class="hint">ตัวเลขคือจำนวนคนที่ว่างตลอดทั้งช่วง เรียงจากมากไปน้อย</p>`
+        : `<p class="hint">ยังไม่มีช่วงเวลาที่ทุกคนที่ต้องมาว่างพร้อมกัน ลองให้ผู้เข้าร่วมเพิ่มเวลาว่าง หรือเปลี่ยนบางคนเป็น "มาได้ถ้าว่าง"</p>`}
+      ${m.confirmed ? `
+        <div class="banner ok-banner" style="margin-top:12px">
+          ✅ ยืนยันแล้ว: ${dateTxt} เวลา ${m.confirmed}–${toHM(toMin(m.confirmed) + m.duration)} น.
+        </div>
+        <div class="row">
+          <button data-act="ics">ดาวน์โหลดไฟล์ .ics</button>
+          <button class="ghost" data-act="gcal">เพิ่มใน Google Calendar</button>
+          <button class="ghost" data-act="outlook">เพิ่มใน Outlook</button>
+          <button class="danger" data-act="unconfirm">ยกเลิกการยืนยัน</button>
+        </div>` : `
+        <div class="row">
+          <select id="pickSel" style="width:auto">
+            ${A.slots.map(t => `<option value="${t}">${t}–${toHM(toMin(t) + m.duration)}</option>`).join('')}
+          </select>
+          <button data-act="confirm" ${people.length ? '' : 'disabled'}>ยืนยันเวลานี้</button>
+        </div>`}
+    </div>`;
+
+  app.innerHTML = `
+    ${localBanner()}
+    <div class="card">
+      <h2>${esc(m.title)}</h2>
+      <div class="hint">📅 ${dateTxt} · ${m.start}–${m.end} น. · ประชุม ${m.duration} นาที · ผู้เข้าร่วม ${headCount}</div>
+      <div class="row"><button class="ghost" data-act="copy">คัดลอกลิงก์นี้เพื่อส่งต่อ</button></div>
+    </div>
+    ${joinCard}
+    ${mineCard}
+    <div class="card"><h3>ภาพรวมเวลาว่างของทุกคน</h3>${matrix}</div>
+    ${bestCard}`;
+
+  // คืนค่าที่กรอกค้างไว้ไม่ให้หายเมื่อมีการอัปเดตจากเครื่องอื่น
+  if (keep.name !== undefined && document.getElementById('pname')) document.getElementById('pname').value = keep.name;
+  if (keep.dept !== undefined && document.getElementById('pdept')) document.getElementById('pdept').value = keep.dept;
+  if (keep.req) { const r = document.querySelector(`input[name=preq][value="${keep.req}"]`); if (r) r.checked = true; }
+  if (keep.pick && document.getElementById('pickSel')) document.getElementById('pickSel').value = keep.pick;
+}
+
+/* ---------- การลากเลือกช่องเวลา ---------- */
+function setSlot(t, on) {
+  if (!draft) return;
+  draft[t] = on;
+  const el = app.querySelector(`.slot[data-t="${t}"]`);
+  if (el) el.classList.toggle('on', on);
+}
+
+app.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.slot');
+  if (!el || !draft) return;
+  e.preventDefault();
+  drag = { mode: !draft[el.dataset.t] };
+  setSlot(el.dataset.t, drag.mode);
+});
+
+app.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const el = under && under.closest && under.closest('.slot');
+  if (el) setSlot(el.dataset.t, drag.mode);
+});
+
+async function endDrag() {
+  if (!drag) return;
+  drag = null;
+  const pid = localStorage.getItem('msf:mine:' + currentId);
+  if (pid && draft) {
+    const clean = {};
+    Object.keys(draft).forEach(k => { if (draft[k]) clean[k] = true; });
+    await backend.setAt(currentId, `people/${pid}/slots`, Object.keys(clean).length ? clean : null);
+  }
+  if (pending) { pending = false; renderMeeting(); }
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
+/* ---------- การกดปุ่มและส่งฟอร์ม ---------- */
+app.addEventListener('submit', async e => {
+  if (e.target.id !== 'createForm') return;
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const data = {
+    title: String(f.get('title')).trim(),
+    date: f.get('date'),
+    start: f.get('start'),
+    end: f.get('end'),
+    slot: Number(f.get('slot')),
+    duration: Number(f.get('duration')),
+    people: {},
+    confirmed: null,
+    created: Date.now()
+  };
+  if (toMin(data.end) <= toMin(data.start)) return toast('เวลาสิ้นสุดต้องหลังเวลาเริ่ม');
+  if (toMin(data.end) - toMin(data.start) < data.duration) return toast('ช่วงเวลาที่ให้เลือกสั้นกว่าระยะประชุม');
+  const id = randId();
+  await backend.create(id, data);
+  location.hash = '#/m/' + id;
+});
+
+app.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || !currentId) return;
+  const act = b.dataset.act;
+  const m = current;
+  const pid = localStorage.getItem('msf:mine:' + currentId);
+  const mine = pid && m && m.people[pid];
+
+  try {
+    if (act === 'copy') {
+      await navigator.clipboard.writeText(location.href);
+      toast('คัดลอกลิงก์แล้ว');
+    }
+    else if (act === 'join') {
+      const name = document.getElementById('pname').value.trim();
+      const dept = document.getElementById('pdept').value.trim();
+      const required = document.querySelector('input[name=preq]:checked').value === '1';
+      if (!name) return toast('กรุณาใส่ชื่อ');
+      if (Object.keys(m.people).length >= MAX_PEOPLE) return toast(`ครบ ${MAX_PEOPLE} คนแล้ว`);
+      const newId = 'p' + randId(10);
+      await backend.setAt(currentId, 'people/' + newId, { name, dept, required, slots: {} });
+      localStorage.setItem('msf:mine:' + currentId, newId);
+      toast('เพิ่มรายชื่อแล้ว เลือกเวลาว่างได้เลย');
+    }
+    else if (act === 'toggleReq' && mine) {
+      await backend.setAt(currentId, `people/${pid}/required`, !mine.required);
+    }
+    else if (act === 'leave' && mine) {
+      if (!confirm('ลบรายชื่อและเวลาว่างของคุณออกจากนัดนี้ใช่ไหม?')) return;
+      await backend.setAt(currentId, `people/${pid}`, null);
+      localStorage.removeItem('msf:mine:' + currentId);
+    }
+    else if (act === 'pick') {
+      const sel = document.getElementById('pickSel');
+      if (sel) sel.value = b.dataset.t;
+      document.querySelectorAll('.chip').forEach(c => c.classList.toggle('sel', c === b));
+    }
+    else if (act === 'confirm') {
+      const t = document.getElementById('pickSel').value;
+      await backend.setAt(currentId, 'confirmed', t);
+      toast('ยืนยันเวลาแล้ว');
+    }
+    else if (act === 'unconfirm') {
+      await backend.setAt(currentId, 'confirmed', null);
+    }
+    else if (act === 'ics') downloadIcs(m);
+    else if (act === 'gcal') window.open(gcalUrl(m), '_blank', 'noopener');
+    else if (act === 'outlook') window.open(outlookUrl(m), '_blank', 'noopener');
+  } catch (err) {
+    console.error(err);
+    toast('บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง');
+  }
+});
+
+/* ---------- การนำทาง ---------- */
+function route() {
+  const mt = location.hash.match(/^#\/m\/([\w-]+)/);
+  if (unsub) { unsub(); unsub = null; }
+  if (mt) {
+    currentId = mt[1];
+    current = null;
+    app.innerHTML = '<div class="card hint">กำลังโหลด…</div>';
+    unsub = backend.subscribe(currentId, raw => {
+      current = normalize(raw);
+      if (drag) { pending = true; return; }
+      renderMeeting();
+    });
+  } else {
+    currentId = null;
+    current = null;
+    renderCreate();
+  }
+}
+
+window.addEventListener('hashchange', route);
+setupBackend();
+route();
+</script>
+</body>
+</html>
