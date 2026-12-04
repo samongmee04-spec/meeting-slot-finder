@@ -74,6 +74,7 @@ button:disabled{opacity:.45;cursor:default}
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script>
 /* =========================================================
    ตั้งค่า: ใส่ค่า config ของ Firebase Realtime Database ของคุณ
@@ -92,6 +93,14 @@ const FIREBASE_CONFIG = {
 };
 
 const MAX_PEOPLE = 20;
+
+/* EmailJS: ใส่ค่าจากบัญชี EmailJS ของคุณ (ดูขั้นตอนใน README)
+   Public Key ไม่ใช่ความลับ แต่ควรจำกัดโดเมนในหน้า Security ของ EmailJS */
+const EMAILJS_PUBLIC_KEY = "";
+const EMAILJS_SERVICE_ID = "";
+const EMAILJS_TEMPLATE_ID = "";
+const emailReady = () => !!(window.emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID);
+if (emailReady()) emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
 const app = document.getElementById('app');
 
 /* ---------- ที่เก็บข้อมูล ---------- */
@@ -205,11 +214,11 @@ function personalLink(id, token) {
   return `${location.href.split('#')[0]}#/m/${id}?t=${token}`;
 }
 
-function inviteMailto(m, id, p) {
+function inviteParams(m, id, p) {
   const link = personalLink(id, p.token);
   const detail = (m.detail || '').slice(0, 600);
   const linksTxt = Object.values(m.links || {}).map(u => '- ' + u).join('\n');
-  const body = [
+  const message = [
     `เรียนคุณ ${p.name}`,
     '',
     `ขอเชิญเข้าร่วมประชุม: ${m.title}`,
@@ -226,7 +235,13 @@ function inviteMailto(m, id, p) {
     '',
     'ขอบคุณครับ/ค่ะ'
   ].join('\n');
-  return `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('เชิญประชุม: ' + m.title)}&body=${encodeURIComponent(body)}`;
+  return { to_email: p.email, to_name: p.name, subject: 'เชิญประชุม: ' + m.title, message };
+}
+
+async function sendInvite(id, m, pid) {
+  const p = m.people[pid];
+  await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, inviteParams(m, id, p));
+  await backend.setAt(id, `people/${pid}/mailedAt`, Date.now());
 }
 
 function calendarLinks(m) {
@@ -391,7 +406,7 @@ function renderPeople() {
             <div class="muted">${esc(p.dept)} · ${esc(p.email)} · ${p.mailedAt ? '✉ เปิดอีเมลเชิญแล้ว' : 'ยังไม่ได้ส่ง'}</div>
           </div>
           <div class="row" style="margin-top:0">
-            <a class="btn" href="${esc(inviteMailto(m, currentId, p))}" data-act="mail" data-pid="${pid}">เปิดอีเมลเชิญ</a>
+            <button data-act="send" data-pid="${pid}">${p.mailedAt ? 'ส่งอีกครั้ง' : 'ส่งอีเมลเชิญ'}</button>
             <button class="ghost" data-act="copyLink" data-pid="${pid}">คัดลอกลิงก์</button>
             ${!p.isHead ? `<button class="danger" data-act="removePerson" data-pid="${pid}">ลบ</button>` : ''}
           </div>
@@ -417,8 +432,10 @@ function renderPeople() {
 
     <div class="card">
       <h2>ส่งอีเมลเชิญ</h2>
-      <p class="muted">${unmailed ? `ยังมี ${unmailed} คนที่ยังไม่ได้เปิดอีเมลเชิญ กดปุ่มทีละคนได้เลย ระบบจะส่งจากอีเมลของคุณ` : 'เปิดอีเมลเชิญให้ทุกคนแล้ว'}</p>
+      ${emailReady() ? '' : '<div class="banner">ยังไม่ได้ตั้งค่า EmailJS จึงส่งอีเมลไม่ได้ (ดูขั้นตอนใน README)</div>'}
+      <p class="muted">${unmailed ? `ยังไม่ได้ส่งให้ ${unmailed} คน` : 'ส่งอีเมลเชิญให้ทุกคนแล้ว'}</p>
       <div class="row">
+        <button data-act="sendAll" ${unmailed && emailReady() ? '' : 'disabled'}>ส่งให้ทุกคนที่ยังไม่ได้รับ</button>
         ${head ? `<a class="btn ghost" href="#/m/${currentId}?t=${head[1].token}">ไปหน้าเลือกเวลาของฉัน (Head)</a>` : ''}
       </div>
     </div>`;
@@ -586,10 +603,25 @@ app.addEventListener('click', async e => {
       });
       toast('เพิ่มผู้เข้าร่วมแล้ว');
     }
-    else if (act === 'mail') {
-      // ลิงก์ mailto เปิดแอปเมลของผู้ใช้เอง ตัวแอปแค่บันทึกว่าเปิดแล้ว
-      const p = m.people[b.dataset.pid];
-      if (p) await backend.setAt(currentId, `people/${b.dataset.pid}/mailedAt`, Date.now());
+    else if (act === 'send') {
+      if (!emailReady()) return toast('ยังไม่ได้ตั้งค่า EmailJS');
+      b.disabled = true; b.textContent = 'กำลังส่ง…';
+      await sendInvite(currentId, m, b.dataset.pid);
+      toast('ส่งอีเมลเชิญแล้ว');
+    }
+    else if (act === 'sendAll') {
+      if (!emailReady()) return toast('ยังไม่ได้ตั้งค่า EmailJS');
+      const todo = Object.keys(m.people).filter(pid => !m.people[pid].mailedAt);
+      if (!todo.length) return;
+      if (!window.confirm(`ส่งอีเมลเชิญให้ ${todo.length} คนใช่ไหม?`)) return;
+      b.disabled = true; b.textContent = 'กำลังส่ง…';
+      let ok = 0, fail = 0;
+      for (const pid of todo) {
+        try { await sendInvite(currentId, m, pid); ok++; }
+        catch (err) { fail++; }
+        await new Promise(r => setTimeout(r, 800));
+      }
+      toast(`ส่งสำเร็จ ${ok} ฉบับ` + (fail ? ` ไม่สำเร็จ ${fail} ฉบับ` : ''));
     }
     else if (act === 'copyLink') {
       const p = m.people[b.dataset.pid];
@@ -615,8 +647,8 @@ app.addEventListener('click', async e => {
       toast('ยืนยันแล้ว');
     }
   } catch (err) {
-    toast('เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
-    if (b) b.disabled = false;
+    toast(err && err.text ? 'ส่งไม่สำเร็จ: ' + err.text : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
+    if (b) { b.disabled = false; if (act === 'send') b.textContent = 'ส่งอีเมลเชิญ'; }
   }
 });
 
