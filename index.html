@@ -96,9 +96,9 @@ const MAX_PEOPLE = 20;
 
 /* EmailJS: ใส่ค่าจากบัญชี EmailJS ของคุณ (ดูขั้นตอนใน README)
    Public Key ไม่ใช่ความลับ แต่ควรจำกัดโดเมนในหน้า Security ของ EmailJS */
-const EMAILJS_PUBLIC_KEY = "iBvtfafkorV0kx8Cx";
-const EMAILJS_SERVICE_ID = "service_anr4pbc";
-const EMAILJS_TEMPLATE_ID = "template_0e08mtf";
+const EMAILJS_PUBLIC_KEY = "";
+const EMAILJS_SERVICE_ID = "";
+const EMAILJS_TEMPLATE_ID = "";
 const emailReady = () => !!(window.emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID);
 if (emailReady()) emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
 const app = document.getElementById('app');
