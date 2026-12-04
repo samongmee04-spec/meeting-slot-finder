@@ -94,13 +94,19 @@ const FIREBASE_CONFIG = {
 
 const MAX_PEOPLE = 20;
 
-/* EmailJS: ใส่ค่าจากบัญชี EmailJS ของคุณ (ดูขั้นตอนใน README)
-   Public Key ไม่ใช่ความลับ แต่ควรจำกัดโดเมนในหน้า Security ของ EmailJS */
-const EMAILJS_PUBLIC_KEY = "";
-const EMAILJS_SERVICE_ID = "";
-const EMAILJS_TEMPLATE_ID = "";
-const emailReady = () => !!(window.emailjs && EMAILJS_PUBLIC_KEY && EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID);
-if (emailReady()) emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
+/* ค่า EmailJS ของแต่ละคนกรอกในหน้าเว็บและเก็บไว้ในเบราว์เซอร์นั้นเท่านั้น */
+function getEmailCfg() {
+  try { return JSON.parse(localStorage.getItem('msf:emailjs')) || {}; } catch { return {}; }
+}
+function emailReady() {
+  const c = getEmailCfg();
+  return !!(window.emailjs && c.publicKey && c.serviceId && c.templateId);
+}
+function initEmailjs() {
+  const c = getEmailCfg();
+  if (window.emailjs && c.publicKey) emailjs.init({ publicKey: c.publicKey });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const app = document.getElementById('app');
 
 /* ---------- ที่เก็บข้อมูล ---------- */
@@ -240,7 +246,8 @@ function inviteParams(m, id, p) {
 
 async function sendInvite(id, m, pid) {
   const p = m.people[pid];
-  await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, inviteParams(m, id, p));
+  const c = getEmailCfg();
+  await emailjs.send(c.serviceId, c.templateId, inviteParams(m, id, p));
   await backend.setAt(id, `people/${pid}/mailedAt`, Date.now());
 }
 
@@ -263,6 +270,56 @@ function calendarLinks(m) {
     + '&body=' + encodeURIComponent(details)
     + '&to=' + encodeURIComponent(guests.join(';'));
   return { google, outlook };
+}
+
+function eventLinks(m) {
+  const start = bkkIso(m.date, m.confirmed);
+  const end = new Date(new Date(start).getTime() + m.duration * 60000).toISOString();
+  const compact = s => s.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const details = (m.detail ? m.detail + '\n\n' : '') + 'ผู้เข้าร่วม: ' + Object.values(m.people).map(p => p.name).join(', ');
+  return {
+    google: 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+      + '&text=' + encodeURIComponent(m.title)
+      + '&dates=' + compact(start) + '/' + compact(end)
+      + '&details=' + encodeURIComponent(details) + '&ctz=Asia/Bangkok',
+    outlook: 'https://outlook.live.com/calendar/0/deeplink/compose?subject=' + encodeURIComponent(m.title)
+      + '&startdt=' + encodeURIComponent(start) + '&enddt=' + encodeURIComponent(end)
+      + '&body=' + encodeURIComponent(details)
+  };
+}
+
+function confirmParams(m, p) {
+  const ev = eventLinks(m);
+  const endHM = toHM(toMin(m.confirmed) + m.duration);
+  const linksTxt = Object.values(m.links || {}).map(u => '- ' + u).join('\n');
+  const message = [
+    `เรียนคุณ ${p.name}`,
+    '',
+    `ยืนยันนัดประชุม: ${m.title}`,
+    `วันที่: ${fmtDate(m.date)}`,
+    `เวลา: ${m.confirmed}–${endHM} น.`,
+    p.isHead ? 'คุณเป็นผู้นัดประชุม' : '',
+    '',
+    `เพิ่มลงปฏิทินของคุณได้ที่:`,
+    `Google Calendar: ${ev.google}`,
+    `Outlook: ${ev.outlook}`,
+    linksTxt ? `\nเอกสารประกอบ:\n${linksTxt}` : '',
+    '',
+    'ขอบคุณครับ/ค่ะ'
+  ].join('\n');
+  return { to_email: p.email, to_name: p.name, subject: 'ยืนยันนัดประชุม: ' + m.title, message };
+}
+
+async function sendConfirmEmails(m) {
+  const c = getEmailCfg();
+  let ok = 0, fail = 0;
+  for (const p of Object.values(m.people)) {
+    if (!p.email) continue;
+    try { await emailjs.send(c.serviceId, c.templateId, confirmParams(m, p)); ok++; }
+    catch (err) { fail++; }
+    await sleep(800);
+  }
+  return { ok, fail };
 }
 
 /* ---------- การนำทาง ---------- */
@@ -429,6 +486,21 @@ function renderPeople() {
       </div>
       <div class="row"><button data-act="addPerson">+ เพิ่มผู้เข้าร่วมคนนี้</button></div>
     </div>`}
+
+    <div class="card">
+      <h2>ตั้งค่าการส่งอีเมล (EmailJS)</h2>
+      <p class="muted">กรอกครั้งเดียวในเบราว์เซอร์นี้ ค่าเก็บไว้ในเครื่องนี้เท่านั้น ${emailReady() ? '✅ ตั้งค่าแล้ว' : '⚠ ยังไม่ได้ตั้งค่า'}</p>
+      <div class="grid2">
+        <div><label>Public Key</label><input id="ejsKey" value="${esc(getEmailCfg().publicKey || '')}"></div>
+        <div><label>Service ID</label><input id="ejsService" value="${esc(getEmailCfg().serviceId || '')}"></div>
+      </div>
+      <label>Template ID</label>
+      <input id="ejsTemplate" value="${esc(getEmailCfg().templateId || '')}">
+      <div class="row">
+        <button data-act="saveEmail">บันทึกการตั้งค่า</button>
+        <button class="ghost" data-act="testEmail">ทดสอบส่งหาหัวหน้า</button>
+      </div>
+    </div>
 
     <div class="card">
       <h2>ส่งอีเมลเชิญ</h2>
@@ -603,6 +675,30 @@ app.addEventListener('click', async e => {
       });
       toast('เพิ่มผู้เข้าร่วมแล้ว');
     }
+    else if (act === 'saveEmail') {
+      const key = document.getElementById('ejsKey').value.trim();
+      const svc = document.getElementById('ejsService').value.trim();
+      const tpl = document.getElementById('ejsTemplate').value.trim();
+      if (!key || !svc || !tpl) return toast('กรอกให้ครบทั้งสามช่องก่อน');
+      localStorage.setItem('msf:emailjs', JSON.stringify({ publicKey: key, serviceId: svc, templateId: tpl }));
+      initEmailjs();
+      toast('บันทึกการตั้งค่าแล้ว');
+      render();
+    }
+    else if (act === 'testEmail') {
+      const key = document.getElementById('ejsKey').value.trim();
+      const svc = document.getElementById('ejsService').value.trim();
+      const tpl = document.getElementById('ejsTemplate').value.trim();
+      if (!window.emailjs || !key || !svc || !tpl) return toast('กรอกให้ครบทั้งสามช่องก่อน');
+      const head = Object.values(m.people).find(p => p.isHead);
+      if (!head) return toast('ยังไม่มีหัวหน้า');
+      b.disabled = true;
+      emailjs.init({ publicKey: key });
+      await emailjs.send(svc, tpl, { to_email: head.email, to_name: head.name, subject: 'ทดสอบ: ระบบส่งอีเมลนัดประชุม', message: 'ระบบส่งอีเมลทำงานปกติ' });
+      initEmailjs();
+      toast('ส่งอีเมลทดสอบแล้ว ตรวจกล่องจดหมายของหัวหน้า');
+      b.disabled = false;
+    }
     else if (act === 'send') {
       if (!emailReady()) return toast('ยังไม่ได้ตั้งค่า EmailJS');
       b.disabled = true; b.textContent = 'กำลังส่ง…';
@@ -644,7 +740,13 @@ app.addEventListener('click', async e => {
       if (!window.confirm(`ยืนยันนัดวันที่ ${m.date} เวลา ${time} ใช่ไหม?`)) return;
       b.disabled = true;
       await backend.setAt(currentId, 'confirmed', time);
-      toast('ยืนยันแล้ว');
+      if (emailReady()) {
+        toast('ยืนยันแล้ว กำลังส่งเมลนัดให้ทุกคน…');
+        const r = await sendConfirmEmails({ ...m, confirmed: time });
+        toast(`ส่งเมลนัดแล้ว ${r.ok} ฉบับ` + (r.fail ? ` ไม่สำเร็จ ${r.fail} ฉบับ` : ''));
+      } else {
+        toast('ยืนยันแล้ว (ยังไม่ได้ตั้งค่า EmailJS จึงไม่ได้ส่งเมลนัด)');
+      }
     }
   } catch (err) {
     toast(err && err.text ? 'ส่งไม่สำเร็จ: ' + err.text : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
@@ -654,6 +756,7 @@ app.addEventListener('click', async e => {
 
 window.addEventListener('hashchange', route);
 setupBackend();
+initEmailjs();
 route();
 </script>
 </body>
