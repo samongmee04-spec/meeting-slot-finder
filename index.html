@@ -6,7 +6,7 @@
 <title>หาเวลาประชุมร่วมกัน</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#e9ebee;--card:#eef0f3;--ink:#23262c;--muted:#7a808b;--dark:#3d4149;--ok:#2f9e6b;--bad:#c9484e;--sh1:6px 6px 14px #c8ccd2;--sh2:-6px -6px 14px #ffffff;--in:inset 3px 3px 6px #d6d9de,inset -3px -3px 6px #ffffff}
+:root{--bg:#e9ebee;--card:#eef0f3;--ink:#23262c;--muted:#7a808b;--dark:#3d4149;--bad:#c9484e;--sh1:6px 6px 14px #c8ccd2;--sh2:-6px -6px 14px #ffffff;--in:inset 3px 3px 6px #d6d9de,inset -3px -3px 6px #ffffff}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Sarabun",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5}
 .app{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
@@ -21,7 +21,7 @@ h2{font-size:18px;margin:0 0 10px}
 .muted{color:var(--muted);font-size:14px}
 label{display:block;font-size:14px;color:var(--muted);margin:12px 0 6px}
 input,select,textarea{width:100%;padding:11px 14px;border:none;border-radius:12px;background:#fff;font:inherit;color:var(--ink);box-shadow:var(--in)}
-input[type=radio],input[type=file]{width:auto;box-shadow:none}
+input[type=radio]{width:auto;box-shadow:none}
 textarea{min-height:90px;resize:vertical}
 button,.btn{font:inherit;border:0;border-radius:999px;padding:11px 20px;background:var(--dark);color:#fff;cursor:pointer;box-shadow:4px 4px 10px #c1c5cb,-4px -4px 10px #fff;text-decoration:none;display:inline-block}
 button.ghost,.btn.ghost{background:var(--card);color:var(--ink)}
@@ -53,11 +53,11 @@ button:disabled{opacity:.45;cursor:default}
 .slot.on{background:var(--dark);color:#fff;box-shadow:none;font-weight:600}
 [data-mine] .slot{cursor:pointer;touch-action:none}
 [data-ro] .slot.on{background:#9aa0a9;color:#fff;box-shadow:none}
-.person{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:10px 0;border-bottom:1px solid #d9dce1}
+.person{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d9dce1}
 .person:last-child{border-bottom:0}
 .empty{padding:14px;color:var(--muted);text-align:center}
-.files{font-size:14px;margin-top:6px}
-.files a{color:var(--ink)}
+.links{font-size:14px;margin-top:6px;word-break:break-all}
+.links a{color:var(--ink)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#23262c;color:#fff;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:14px;z-index:9}
 #toast.show{opacity:1}
 </style>
@@ -76,10 +76,9 @@ button:disabled{opacity:.45;cursor:default}
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
 /* =========================================================
-   ตั้งค่า
-   1) FIREBASE_CONFIG: ค่าจากโปรเจกต์ Firebase (ตั้งไว้แล้ว)
-   2) APPS_SCRIPT_URL: URL ของ Web App จาก Google Apps Script
-      (ดูขั้นตอนใน README — ถ้ายังว่าง การแนบไฟล์ ส่งอีเมล และยืนยันนัดจะยังใช้ไม่ได้)
+   ตั้งค่า: ใส่ค่า config ของ Firebase Realtime Database ของคุณ
+   ถ้าเป็น null จะเป็นโหมดทดลอง (ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น)
+   ไม่มีการใช้ Apps Script หรือบริการส่งเมลอื่น
 ========================================================= */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyB7gg866IvOf6orTPoy2bwO8daIAGAx_s8",
@@ -91,12 +90,8 @@ const FIREBASE_CONFIG = {
   appId: "1:225156420346:web:9a6c8da1bff56f768f2f43",
   measurementId: "G-J1BRR9J2XM"
 };
-const APPS_SCRIPT_URL = "";
 
 const MAX_PEOPLE = 20;
-const MAX_FILE = 10 * 1024 * 1024;
-const MAX_TOTAL = 25 * 1024 * 1024;
-const ALLOWED_EXT = ['doc','docx','ppt','pptx','pdf','jpg','jpeg','png'];
 const app = document.getElementById('app');
 
 /* ---------- ที่เก็บข้อมูล ---------- */
@@ -153,6 +148,7 @@ const toHM = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n %
 const randId = (len = 8) => Array.from(crypto.getRandomValues(new Uint8Array(len)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const bkkIso = (date, hm) => new Date(`${date}T${hm}:00+07:00`).toISOString();
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -161,7 +157,7 @@ function toast(msg) {
 }
 
 const localBanner = () => backend.mode === 'local'
-  ? `<div class="banner">โหมดทดลอง: ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น การส่งอีเมลและยืนยันนัดจะยังใช้ไม่ได้จนกว่าจะตั้งค่า Firebase</div>` : '';
+  ? `<div class="banner">โหมดทดลอง: ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ต้องตั้งค่า Firebase เพื่อให้หลายคนเห็นพร้อมกัน</div>` : '';
 
 function normalize(raw) {
   if (!raw) return null;
@@ -171,10 +167,10 @@ function normalize(raw) {
     people[pid] = {
       name: p.name || '', dept: p.dept || '', email: p.email || '',
       required: !!p.required, isHead: !!p.isHead, token: p.token || '',
-      invitedAt: p.invitedAt || null, slots: p.slots || {}
+      mailedAt: p.mailedAt || null, slots: p.slots || {}
     };
   });
-  return { ...raw, people, attachments: raw.attachments || {}, confirmed: raw.confirmed || null };
+  return { ...raw, people, links: raw.links || {}, confirmed: raw.confirmed || null };
 }
 
 function slotList(m) {
@@ -183,7 +179,7 @@ function slotList(m) {
   return out;
 }
 
-/* วิเคราะห์: หาช่วงที่คนที่ "ต้องมา" ว่างครบทั้งระยะประชุม (ถ้าไม่มีคนต้องมาเลย ใช้ทุกคนเป็นเกณฑ์) */
+/* หาช่วงที่คนที่ "ต้องมา" ว่างครบทั้งระยะประชุม (ถ้าไม่มีใครต้องมาเลย ใช้ทุกคนเป็นเกณฑ์) */
 function analyze(m) {
   const slots = slotList(m);
   const people = Object.entries(m.people);
@@ -204,25 +200,55 @@ function analyze(m) {
   return { slots, people, req, fits };
 }
 
-/* ---------- การเรียก Apps Script ---------- */
-async function callScript(payload) {
-  if (!APPS_SCRIPT_URL) throw new Error('ยังไม่ได้ตั้งค่า Apps Script (APPS_SCRIPT_URL)');
-  const res = await fetch(APPS_SCRIPT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
-  });
-  const out = await res.json();
-  if (!out.ok) throw new Error(out.error || 'ส่งคำขอไม่สำเร็จ');
-  return out;
+/* ---------- ลิงก์ที่สร้างฝั่งเบราว์เซอร์ (ไม่ต้องมีเซิร์ฟเวอร์) ---------- */
+function personalLink(id, token) {
+  return `${location.href.split('#')[0]}#/m/${id}?t=${token}`;
 }
 
-const readB64 = file => new Promise((resolve, reject) => {
-  const r = new FileReader();
-  r.onload = () => resolve(String(r.result).split(',')[1]);
-  r.onerror = reject;
-  r.readAsDataURL(file);
-});
+function inviteMailto(m, id, p) {
+  const link = personalLink(id, p.token);
+  const detail = (m.detail || '').slice(0, 600);
+  const linksTxt = Object.values(m.links || {}).map(u => '- ' + u).join('\n');
+  const body = [
+    `เรียนคุณ ${p.name}`,
+    '',
+    `ขอเชิญเข้าร่วมประชุม: ${m.title}`,
+    `วันที่: ${fmtDate(m.date)}`,
+    `ช่วงเวลาที่ให้เลือก: ${m.start}–${m.end} น.`,
+    `ระยะเวลาประชุม: ${m.duration} นาที`,
+    `ประเภทการเข้าร่วม: ${p.required ? 'ต้องมา' : 'มาได้ถ้าว่าง'}`,
+    p.isHead ? 'คุณเป็นผู้นัดประชุม เมื่อเวลาว่างตรงกันแล้วจะเป็นผู้กดยืนยัน' : '',
+    '',
+    detail ? `รายละเอียด:\n${detail}\n` : '',
+    linksTxt ? `เอกสารประกอบ:\n${linksTxt}\n` : '',
+    'กรุณากดลิงก์ส่วนตัวด้านล่างเพื่อเลือกเวลาที่คุณว่าง (ลิงก์นี้เป็นของคุณคนเดียว อย่าส่งต่อ)',
+    link,
+    '',
+    'ขอบคุณครับ/ค่ะ'
+  ].join('\n');
+  return `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('เชิญประชุม: ' + m.title)}&body=${encodeURIComponent(body)}`;
+}
+
+function calendarLinks(m) {
+  const start = bkkIso(m.date, m.confirmed);
+  const end = new Date(new Date(start).getTime() + m.duration * 60000).toISOString();
+  const compact = s => s.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const people = Object.values(m.people);
+  const guests = people.map(p => p.email).filter(Boolean);
+  const names = people.map(p => p.name + (p.required ? ' (ต้องมา)' : '')).join(', ');
+  const details = (m.detail ? m.detail + '\n\n' : '') + 'ผู้เข้าร่วม: ' + names;
+  const google = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    + '&text=' + encodeURIComponent(m.title)
+    + '&dates=' + compact(start) + '/' + compact(end)
+    + '&details=' + encodeURIComponent(details)
+    + '&ctz=Asia/Bangkok'
+    + '&add=' + encodeURIComponent(guests.join(','));
+  const outlook = 'https://outlook.live.com/calendar/0/deeplink/compose?subject=' + encodeURIComponent(m.title)
+    + '&startdt=' + encodeURIComponent(start) + '&enddt=' + encodeURIComponent(end)
+    + '&body=' + encodeURIComponent(details)
+    + '&to=' + encodeURIComponent(guests.join(';'));
+  return { google, outlook };
+}
 
 /* ---------- การนำทาง ---------- */
 let unsub = null, current = null, currentId = null, route_ = { name: 'new', q: new URLSearchParams() };
@@ -280,7 +306,7 @@ function renderNew() {
   app.innerHTML = `
   ${localBanner()}
   <h1>สร้างนัดประชุมใหม่</h1>
-  <p class="muted">กรอกรายละเอียดและแนบเอกสาร แล้วไปเพิ่มผู้เข้าร่วมในขั้นตอนถัดไป</p>
+  <p class="muted">กรอกรายละเอียดแล้วไปเพิ่มผู้เข้าร่วมในขั้นตอนถัดไป</p>
   <div class="card">
     <form id="createForm">
       <label>หัวข้อการประชุม *</label>
@@ -296,9 +322,8 @@ function renderNew() {
         <div><label>ความละเอียดของช่องเวลา</label>
           <select name="slot"><option value="15">15 นาที</option><option value="30" selected>30 นาที</option><option value="60">60 นาที</option></select></div>
       </div>
-      <label>แนบเอกสารการประชุม (Word, PowerPoint, PDF, JPG, PNG — ไฟล์ละไม่เกิน 10 MB)</label>
-      <input type="file" name="files" multiple accept=".doc,.docx,.ppt,.pptx,.pdf,.jpg,.jpeg,.png">
-      <div class="files" id="fileList"></div>
+      <label>ลิงก์เอกสารประกอบ (ไม่บังคับ บรรทัดละ 1 ลิงก์ เช่น ลิงก์ Google Drive หรือ OneDrive)</label>
+      <textarea name="links" placeholder="https://..."></textarea>
       <div class="row"><button type="submit" id="createBtn">สร้างนัดและไปเพิ่มผู้เข้าร่วม →</button></div>
     </form>
   </div>`;
@@ -313,31 +338,21 @@ async function onCreate(form) {
   if (toMin(end) <= toMin(start)) return toast('เวลาสิ้นสุดต้องหลังเวลาเริ่ม');
   if (toMin(end) - toMin(start) < duration) return toast('ช่วงเวลาที่ให้เลือกสั้นกว่าระยะประชุม');
 
-  const files = [...form.querySelector('input[name=files]').files];
-  for (const file of files) {
-    const ext = file.name.split('.').pop().toLowerCase();
-    if (!ALLOWED_EXT.includes(ext)) return toast(`ไม่รองรับไฟล์ ${file.name}`);
-    if (file.size > MAX_FILE) return toast(`${file.name} ใหญ่เกิน 10 MB`);
-  }
-  if (files.reduce((s, x) => s + x.size, 0) > MAX_TOTAL) return toast('ไฟล์รวมกันเกิน 25 MB');
-  if (files.length && !APPS_SCRIPT_URL) return toast('ยังไม่ได้ตั้งค่า Apps Script จึงแนบไฟล์ไม่ได้');
+  const urls = String(f.get('links') || '').split('\n').map(s => s.trim()).filter(Boolean);
+  if (urls.some(u => !/^https?:\/\//i.test(u))) return toast('ลิงก์เอกสารต้องขึ้นต้นด้วย http:// หรือ https://');
+  const links = {};
+  urls.forEach(u => { links[randId(8)] = u; });
 
   const btn = form.querySelector('#createBtn');
   btn.disabled = true; btn.textContent = 'กำลังสร้างนัด…';
   try {
-    const id = randId(8), headKey = randId(20);
-    await backend.create(id, { title, detail, date, start, end, slot, duration, headKey, createdAt: Date.now(), confirmed: null, people: {}, attachments: {} });
-    let n = 0;
-    for (const file of files) {
-      n++; btn.textContent = `กำลังอัปโหลด ${n}/${files.length}…`;
-      const data = await readB64(file);
-      const out = await callScript({ action: 'upload', meetingId: id, name: file.name, data });
-      await backend.setAt(id, 'attachments/' + randId(8), { name: file.name, url: out.url });
-    }
+    const id = randId(8);
+    const headKey = randId(20);
+    await backend.create(id, { title, detail, date, start, end, slot, duration, headKey, createdAt: Date.now(), confirmed: null, people: {}, links });
     localStorage.setItem('msf:head:' + id, headKey);
     location.hash = `#/m/${id}/people?k=${headKey}`;
   } catch (err) {
-    toast(err.message || 'สร้างนัดไม่สำเร็จ');
+    toast('สร้างนัดไม่สำเร็จ ลองใหม่อีกครั้ง');
     btn.disabled = false; btn.textContent = 'สร้างนัดและไปเพิ่มผู้เข้าร่วม →';
   }
 }
@@ -356,9 +371,9 @@ function renderPeople() {
   const keepReq = document.querySelector('input[name=preq]:checked')?.value;
 
   const people = Object.entries(m.people);
-  const pendingCount = people.filter(([, p]) => !p.invitedAt).length;
   const head = people.find(([, p]) => p.isHead);
   const full = people.length >= MAX_PEOPLE;
+  const unmailed = people.filter(([, p]) => !p.mailedAt).length;
 
   app.innerHTML = `
     ${localBanner()}
@@ -366,22 +381,26 @@ function renderPeople() {
     <p class="muted">${esc(m.title)} · ${fmtDate(m.date)} · ${m.start}–${m.end} น.</p>
     <div class="card">
       <h2>รายชื่อผู้เข้าร่วม (${people.length}/${MAX_PEOPLE} คน)</h2>
-      <p class="muted">คนแรกที่เพิ่มคือคนนัดประชุม (Head) ทุกคนจะได้ลิงก์ส่วนตัวทางอีเมลเพื่อเลือกเวลาว่างของตัวเอง</p>
+      <p class="muted">คนแรกที่เพิ่มคือ Head ทุกคนจะได้ลิงก์ส่วนตัวของตัวเองผ่านอีเมล กดปุ่ม "เปิดอีเมลเชิญ" เพื่อส่งจากบัญชีอีเมลของคุณ</p>
       ${people.length ? people.map(([pid, p]) => `
         <div class="person">
           <div>
             <b>${esc(p.name)}</b>
             ${p.isHead ? '<span class="tag head">Head คนนัด</span>' : ''}
             <span class="tag ${p.required ? 'req' : ''}">${p.required ? 'ต้องมา' : 'มาได้ถ้าว่าง'}</span>
-            <div class="muted">${esc(p.dept)} · ${esc(p.email)} · ${p.invitedAt ? '✉ ส่งแล้ว' : 'ยังไม่ส่ง'}</div>
+            <div class="muted">${esc(p.dept)} · ${esc(p.email)} · ${p.mailedAt ? '✉ เปิดอีเมลเชิญแล้ว' : 'ยังไม่ได้ส่ง'}</div>
           </div>
-          ${!p.isHead && !p.invitedAt ? `<button class="danger" data-act="removePerson" data-pid="${pid}">ลบ</button>` : ''}
+          <div class="row" style="margin-top:0">
+            <a class="btn" href="${esc(inviteMailto(m, currentId, p))}" data-act="mail" data-pid="${pid}">เปิดอีเมลเชิญ</a>
+            <button class="ghost" data-act="copyLink" data-pid="${pid}">คัดลอกลิงก์</button>
+            ${!p.isHead ? `<button class="danger" data-act="removePerson" data-pid="${pid}">ลบ</button>` : ''}
+          </div>
         </div>`).join('') : '<div class="empty">ยังไม่มีผู้เข้าร่วม เริ่มเพิ่มด้านล่างได้เลย</div>'}
     </div>
 
     ${full ? `<div class="banner">ครบ ${MAX_PEOPLE} คนแล้ว เพิ่มเติมไม่ได้</div>` : `
     <div class="card">
-      <h2>เพิ่มผู้เข้าร่วม${people.length === 0 ? ' — คนนี้จะเป็น Head' : ''}</h2>
+      <h2>เพิ่มผู้เข้าร่วม${people.length === 0 ? ' (คนนี้จะเป็น Head)' : ''}</h2>
       <div class="grid2">
         <div><label>ชื่อ-นามสกุล *</label><input id="pname" maxlength="60"></div>
         <div><label>แผนก</label><input id="pdept" maxlength="60" placeholder="เช่น บัญชี, ฝ่ายขาย"></div>
@@ -398,11 +417,9 @@ function renderPeople() {
 
     <div class="card">
       <h2>ส่งอีเมลเชิญ</h2>
-      <p class="muted">${pendingCount ? `จะส่งให้ ${pendingCount} คนที่ยังไม่เคยได้รับ (ส่งซ้ำให้คนเดิมไม่ได้)` : 'ทุกคนได้รับอีเมลเชิญแล้ว'}</p>
-      ${APPS_SCRIPT_URL ? '' : '<div class="banner">ยังไม่ได้ตั้งค่า Apps Script จึงยังส่งอีเมลไม่ได้</div>'}
+      <p class="muted">${unmailed ? `ยังมี ${unmailed} คนที่ยังไม่ได้เปิดอีเมลเชิญ กดปุ่มทีละคนได้เลย ระบบจะส่งจากอีเมลของคุณ` : 'เปิดอีเมลเชิญให้ทุกคนแล้ว'}</p>
       <div class="row">
-        <button data-act="sendInvites" ${pendingCount && APPS_SCRIPT_URL && people.length ? '' : 'disabled'}>ส่งอีเมลเชิญ</button>
-        ${head ? `<a class="btn ghost" href="#/m/${currentId}?t=${head[1].token}">ไปหน้าเลือกเวลาของฉัน</a>` : ''}
+        ${head ? `<a class="btn ghost" href="#/m/${currentId}?t=${head[1].token}">ไปหน้าเลือกเวลาของฉัน (Head)</a>` : ''}
       </div>
     </div>`;
 
@@ -410,11 +427,11 @@ function renderPeople() {
 }
 
 /* ---------- หน้า 3: แดชบอร์ดเลือกเวลา ---------- */
-function attachHtml(m) {
-  const list = Object.values(m.attachments || {});
+function linksHtml(m) {
+  const list = Object.values(m.links || {});
   if (!list.length) return '';
-  return `<div class="card"><h2>เอกสารประกอบ</h2><div class="files">${list.map(a =>
-    `<div>📎 <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a></div>`).join('')}</div></div>`;
+  return `<div class="card"><h2>เอกสารประกอบ</h2><div class="links">${list.map(u =>
+    `<div>📎 <a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a></div>`).join('')}</div></div>`;
 }
 
 function renderDash() {
@@ -439,7 +456,7 @@ function renderDash() {
   if (!people.length) summary = `<div class="empty">ยังไม่มีผู้เข้าร่วม</div>`;
   else if (A.fits.length) {
     summary = `
-      <div class="banner ok">ทุกคนที่ต้องมาว่างตรงกันแล้ว ${m.confirmed ? '' : (isHead ? 'เลือกเวลาแล้วกดยืนยันด้านล่าง' : '')}</div>
+      <div class="banner ok">ทุกคนที่ต้องมาว่างตรงกันแล้ว</div>
       <div>${A.fits.slice(0, 6).map((f, i) => `<span class="chip ${i === 0 ? 'sel' : ''}" data-act="pick" data-t="${f.t}">${f.t}–${f.end} · ว่าง ${f.score}/${f.total} คน</span>`).join('')}</div>`;
   } else {
     summary = `<div class="banner">ยังไม่มีช่วงเวลาที่คนที่ต้องมา (${A.req.length || people.length} คน) ว่างตรงกันทั้งหมด</div>`;
@@ -447,14 +464,20 @@ function renderDash() {
 
   let confirmBlock = '';
   if (m.confirmed) {
-    confirmBlock = `<div class="banner ok">✅ ยืนยันแล้ว: ${fmtDate(m.date)} เวลา ${m.confirmed}–${toHM(toMin(m.confirmed) + m.duration)} น. · ส่งคำเชิญเข้าปฏิทินให้ทุกคนแล้ว</div>`;
+    const cal = calendarLinks(m);
+    confirmBlock = `
+      <div class="banner ok">✅ ยืนยันแล้ว: ${fmtDate(m.date)} เวลา ${m.confirmed}–${toHM(toMin(m.confirmed) + m.duration)} น.</div>
+      ${isHead ? `<div class="card"><h2>เพิ่มเข้าปฏิทิน</h2>
+        <p class="muted">ปุ่มจะเปิดหน้าสร้างนัดพร้อมผู้เข้าร่วมที่กรอกไว้แล้ว กดบันทึกเพื่อส่งคำเชิญ</p>
+        <div class="row"><a class="btn" href="${esc(cal.google)}" target="_blank" rel="noopener">Google Calendar</a>
+        <a class="btn ghost" href="${esc(cal.outlook)}" target="_blank" rel="noopener">Outlook</a></div></div>` : ''}`;
   } else if (A.fits.length) {
     confirmBlock = isHead
       ? `<div class="card"><h2>ยืนยันนัดประชุม</h2>
-           <p class="muted">เลือกเวลาที่ต้องการแล้วกดยืนยัน ระบบจะสร้างนัดในปฏิทินและส่งคำเชิญถึงทุกคน</p>
+           <p class="muted">เลือกเวลาที่ต้องการแล้วกดยืนยัน จากนั้นระบบจะแสดงปุ่มเพิ่มเข้าปฏิทิน</p>
            <div class="row">
              <select id="pickSel" style="width:auto">${A.fits.map(f => `<option value="${f.t}">${f.t}–${f.end} (ว่าง ${f.score}/${f.total})</option>`).join('')}</select>
-             <button data-act="confirm">ยืนยันและส่งเข้าปฏิทิน</button>
+             <button data-act="confirm">ยืนยันเวลานี้</button>
            </div></div>`
       : `<div class="banner info">ได้เวลาว่างตรงกันแล้ว รอ ${esc(headName)} (คนนัดประชุม) กดยืนยัน</div>`;
   }
@@ -484,13 +507,13 @@ function renderDash() {
     <h1>${esc(m.title)}</h1>
     <p class="muted">📅 ${fmtDate(m.date)} · ${m.start}–${m.end} น. · ประชุม ${m.duration} นาที · ผู้เข้าร่วม ${people.length}/${MAX_PEOPLE} คน</p>
     ${m.detail ? `<div class="card"><h2>รายละเอียด</h2><div style="white-space:pre-wrap">${esc(m.detail)}</div></div>` : ''}
-    ${attachHtml(m)}
+    ${linksHtml(m)}
 
     <div class="card"><h2>สรุปเวลาที่ว่างตรงกัน</h2>${summary}</div>
     ${confirmBlock}
 
     ${me ? '' : `<div class="banner info">คุณกำลังดูแบบอ่านอย่างเดียว ใช้ลิงก์ส่วนตัวจากอีเมลเชิญเพื่อเลือกเวลาของคุณ</div>`}
-    ${peopleCards || ''}
+    ${peopleCards}
   `;
 }
 
@@ -539,14 +562,6 @@ app.addEventListener('submit', e => {
   onCreate(e.target);
 });
 
-app.addEventListener('change', e => {
-  if (e.target.name !== 'files') return;
-  const files = [...e.target.files];
-  document.getElementById('fileList').textContent = files.length
-    ? 'เลือกแล้ว: ' + files.map(f => f.name).join(', ')
-    : '';
-});
-
 app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -571,17 +586,21 @@ app.addEventListener('click', async e => {
       });
       toast('เพิ่มผู้เข้าร่วมแล้ว');
     }
+    else if (act === 'mail') {
+      // ลิงก์ mailto เปิดแอปเมลของผู้ใช้เอง ตัวแอปแค่บันทึกว่าเปิดแล้ว
+      const p = m.people[b.dataset.pid];
+      if (p) await backend.setAt(currentId, `people/${b.dataset.pid}/mailedAt`, Date.now());
+    }
+    else if (act === 'copyLink') {
+      const p = m.people[b.dataset.pid];
+      await navigator.clipboard.writeText(personalLink(currentId, p.token));
+      toast('คัดลอกลิงก์ส่วนตัวแล้ว');
+    }
     else if (act === 'removePerson') {
       const p = m.people[b.dataset.pid];
-      if (!p || p.isHead || p.invitedAt) return;
+      if (!p || p.isHead || p.mailedAt) return;
       if (!window.confirm(`ลบ ${p.name} ออกจากรายชื่อใช่ไหม?`)) return;
       await backend.setAt(currentId, 'people/' + b.dataset.pid, null);
-    }
-    else if (act === 'sendInvites') {
-      b.disabled = true; b.textContent = 'กำลังส่ง…';
-      const out = await callScript({ action: 'invite', meetingId: currentId, headKey: m.headKey });
-      for (const pid of out.sent) await backend.setAt(currentId, `people/${pid}/invitedAt`, Date.now());
-      toast(`ส่งอีเมลเชิญแล้ว ${out.sent.length} ฉบับ`);
     }
     else if (act === 'pick') {
       const sel = document.getElementById('pickSel');
@@ -590,16 +609,14 @@ app.addEventListener('click', async e => {
     }
     else if (act === 'confirm') {
       const time = document.getElementById('pickSel').value;
-      if (!window.confirm(`ยืนยันนัดวันที่ ${m.date} เวลา ${time} และส่งคำเชิญเข้าปฏิทินถึงทุกคนใช่ไหม?`)) return;
-      b.disabled = true; b.textContent = 'กำลังสร้างนัด…';
-      await callScript({ action: 'confirm', meetingId: currentId, headKey: m.headKey, time });
-      toast('ยืนยันแล้ว ส่งคำเชิญเข้าปฏิทินให้ทุกคนแล้ว');
+      if (!window.confirm(`ยืนยันนัดวันที่ ${m.date} เวลา ${time} ใช่ไหม?`)) return;
+      b.disabled = true;
+      await backend.setAt(currentId, 'confirmed', time);
+      toast('ยืนยันแล้ว');
     }
   } catch (err) {
-    toast(err.message || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
-    if (b) { b.disabled = false; }
-    if (act === 'sendInvites') b.textContent = 'ส่งอีเมลเชิญ';
-    if (act === 'confirm') b.textContent = 'ยืนยันและส่งเข้าปฏิทิน';
+    toast('เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
+    if (b) b.disabled = false;
   }
 });
 
