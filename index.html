@@ -364,7 +364,7 @@ function renderMeeting() {
     <div class="card">
       <h2>${esc(m.title)}</h2>
       <div class="hint">📅 ${dateTxt} · ${m.start}–${m.end} น. · ประชุม ${m.duration} นาที · ผู้เข้าร่วม ${headCount}</div>
-      <div class="row"><button class="ghost" data-act="copy">คัดลอกลิงก์นี้เพื่อส่งต่อ</button></div>
+      <div class="row"><button class="ghost" data-act="copy">คัดลอกลิงก์นี้เพื่อส่งต่อ</button><button data-act="invite">ส่งอีเมลเชิญ</button></div>
     </div>
     ${joinCard}
     ${mineCard}
@@ -469,6 +469,11 @@ app.addEventListener('click', async e => {
       if (!confirm('ลบรายชื่อและเวลาว่างของคุณออกจากนัดนี้ใช่ไหม?')) return;
       await backend.setAt(currentId, `people/${pid}`, null);
       localStorage.removeItem('msf:mine:' + currentId);
+    }
+    else if (act === 'invite') {
+      const subject = `เชิญประชุม: ${m.title}`;
+      const body = `เรียนทุกท่าน\n\nขอเชิญเข้าร่วมประชุม "${m.title}"\nวันที่ ${m.date} (ช่วงเวลาให้เลือก ${m.start}–${m.end} น.)\n\nกรุณาเปิดลิงก์ด้านล่าง ใส่ชื่อและแผนกของคุณ แล้วกดเลือกช่วงเวลาที่คุณว่าง\n${location.href}\n\nขอบคุณครับ/ค่ะ`;
+      location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     }
     else if (act === 'pick') {
       const sel = document.getElementById('pickSel');
