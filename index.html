@@ -58,6 +58,9 @@ button:disabled{opacity:.45;cursor:default}
 .empty{padding:14px;color:var(--muted);text-align:center}
 .links{font-size:14px;margin-top:6px;word-break:break-all}
 .links a{color:var(--ink)}
+.topbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+.overlay{position:fixed;inset:0;background:rgba(35,38,44,.35);display:flex;align-items:center;justify-content:center;padding:16px;z-index:8}
+.modal{width:min(520px,100%);margin:0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#23262c;color:#fff;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;font-size:14px;z-index:9}
 #toast.show{opacity:1}
 </style>
@@ -68,8 +71,9 @@ button:disabled{opacity:.45;cursor:default}
     <div class="brand">📅 หาเวลาประชุม</div>
     <nav id="nav"></nav>
   </aside>
-  <main id="app"></main>
+  <main><div id="topbar"></div><div id="app"></div></main>
 </div>
+<div id="modal"></div>
 <div id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -362,8 +366,34 @@ function renderNav() {
   document.getElementById('nav').innerHTML = items.map(([t, h, on]) => `<a href="${h}" class="${on ? 'on' : ''}">${t}</a>`).join('');
 }
 
+let settingsOpen = false;
+function renderTop() {
+  document.getElementById('topbar').innerHTML =
+    `<button class="ghost" data-act="openSettings">⚙ ตั้งค่า EmailJS ${emailReady() ? '✅' : '⚠'}</button>`;
+  renderModal();
+}
+function renderModal() {
+  const el = document.getElementById('modal');
+  if (!settingsOpen) { el.innerHTML = ''; return; }
+  const c = getEmailCfg();
+  el.innerHTML = `
+    <div class="overlay"><div class="card modal">
+      <div class="row between" style="margin-top:0"><h2>ตั้งค่า EmailJS</h2><button class="ghost" data-act="closeSettings">ปิด</button></div>
+      <p class="muted">กรอกครั้งเดียวในเบราว์เซอร์นี้ ค่าเก็บไว้ในเครื่องนี้เท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์ เปลี่ยนเครื่อง หรือใช้โปรไฟล์อื่น ต้องกรอกใหม่</p>
+      <label>Public Key</label><input id="ejsKey" value="${esc(c.publicKey || '')}">
+      <label>Service ID</label><input id="ejsService" value="${esc(c.serviceId || '')}">
+      <label>Template ID</label><input id="ejsTemplate" value="${esc(c.templateId || '')}">
+      <label>อีเมลสำหรับทดสอบ</label><input id="ejsTestTo" placeholder="name@example.com">
+      <div class="row">
+        <button data-act="saveEmail">บันทึก</button>
+        <button class="ghost" data-act="testEmail">ทดสอบส่ง</button>
+      </div>
+    </div></div>`;
+}
+
 function render() {
   renderNav();
+  renderTop();
   if (route_.name === 'new') return renderNew();
   if (!current) {
     app.innerHTML = `${localBanner()}<div class="card"><h2>ไม่พบนัดประชุมนี้</h2><p class="muted">ลิงก์อาจไม่ถูกต้องหรือข้อมูลถูกลบแล้ว</p><a class="btn" href="#/new">สร้างนัดใหม่</a></div>`;
@@ -488,23 +518,8 @@ function renderPeople() {
     </div>`}
 
     <div class="card">
-      <h2>ตั้งค่าการส่งอีเมล (EmailJS)</h2>
-      <p class="muted">กรอกครั้งเดียวในเบราว์เซอร์นี้ ค่าเก็บไว้ในเครื่องนี้เท่านั้น ${emailReady() ? '✅ ตั้งค่าแล้ว' : '⚠ ยังไม่ได้ตั้งค่า'}</p>
-      <div class="grid2">
-        <div><label>Public Key</label><input id="ejsKey" value="${esc(getEmailCfg().publicKey || '')}"></div>
-        <div><label>Service ID</label><input id="ejsService" value="${esc(getEmailCfg().serviceId || '')}"></div>
-      </div>
-      <label>Template ID</label>
-      <input id="ejsTemplate" value="${esc(getEmailCfg().templateId || '')}">
-      <div class="row">
-        <button data-act="saveEmail">บันทึกการตั้งค่า</button>
-        <button class="ghost" data-act="testEmail">ทดสอบส่งหาหัวหน้า</button>
-      </div>
-    </div>
-
-    <div class="card">
       <h2>ส่งอีเมลเชิญ</h2>
-      ${emailReady() ? '' : '<div class="banner">ยังไม่ได้ตั้งค่า EmailJS จึงส่งอีเมลไม่ได้ (ดูขั้นตอนใน README)</div>'}
+      ${emailReady() ? '' : '<div class="banner">ยังไม่ได้ตั้งค่า EmailJS จึงส่งอีเมลไม่ได้ กดปุ่มตั้งค่าที่มุมขวาบนก่อน</div>'}
       <p class="muted">${unmailed ? `ยังไม่ได้ส่งให้ ${unmailed} คน` : 'ส่งอีเมลเชิญให้ทุกคนแล้ว'}</p>
       <div class="row">
         <button data-act="sendAll" ${unmailed && emailReady() ? '' : 'disabled'}>ส่งให้ทุกคนที่ยังไม่ได้รับ</button>
@@ -651,7 +666,7 @@ app.addEventListener('submit', e => {
   onCreate(e.target);
 });
 
-app.addEventListener('click', async e => {
+document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;
@@ -675,6 +690,8 @@ app.addEventListener('click', async e => {
       });
       toast('เพิ่มผู้เข้าร่วมแล้ว');
     }
+    else if (act === 'openSettings') { settingsOpen = true; renderModal(); }
+    else if (act === 'closeSettings') { settingsOpen = false; renderModal(); }
     else if (act === 'saveEmail') {
       const key = document.getElementById('ejsKey').value.trim();
       const svc = document.getElementById('ejsService').value.trim();
@@ -682,6 +699,7 @@ app.addEventListener('click', async e => {
       if (!key || !svc || !tpl) return toast('กรอกให้ครบทั้งสามช่องก่อน');
       localStorage.setItem('msf:emailjs', JSON.stringify({ publicKey: key, serviceId: svc, templateId: tpl }));
       initEmailjs();
+      settingsOpen = false;
       toast('บันทึกการตั้งค่าแล้ว');
       render();
     }
@@ -689,15 +707,20 @@ app.addEventListener('click', async e => {
       const key = document.getElementById('ejsKey').value.trim();
       const svc = document.getElementById('ejsService').value.trim();
       const tpl = document.getElementById('ejsTemplate').value.trim();
+      const to = document.getElementById('ejsTestTo').value.trim();
       if (!window.emailjs || !key || !svc || !tpl) return toast('กรอกให้ครบทั้งสามช่องก่อน');
-      const head = Object.values(m.people).find(p => p.isHead);
-      if (!head) return toast('ยังไม่มีหัวหน้า');
+      if (!isEmail(to)) return toast('กรอกอีเมลสำหรับทดสอบให้ถูกต้อง');
       b.disabled = true;
-      emailjs.init({ publicKey: key });
-      await emailjs.send(svc, tpl, { to_email: head.email, to_name: head.name, subject: 'ทดสอบ: ระบบส่งอีเมลนัดประชุม', message: 'ระบบส่งอีเมลทำงานปกติ' });
-      initEmailjs();
-      toast('ส่งอีเมลทดสอบแล้ว ตรวจกล่องจดหมายของหัวหน้า');
-      b.disabled = false;
+      try {
+        emailjs.init({ publicKey: key });
+        await emailjs.send(svc, tpl, { to_email: to, to_name: 'ทดสอบ', subject: 'ทดสอบ: ระบบส่งอีเมลนัดประชุม', message: 'ระบบส่งอีเมลทำงานปกติ' });
+        toast('ส่งอีเมลทดสอบแล้ว ตรวจกล่องจดหมายของคุณ');
+      } catch (err) {
+        toast('ส่งไม่สำเร็จ: ' + (err && (err.text || err.message) || ''));
+      } finally {
+        b.disabled = false;
+        initEmailjs();
+      }
     }
     else if (act === 'send') {
       if (!emailReady()) return toast('ยังไม่ได้ตั้งค่า EmailJS');
